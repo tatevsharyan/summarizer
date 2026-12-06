@@ -2,14 +2,18 @@ package com.example.summarizer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 
 import com.example.summarizer.config.Effort;
 import com.example.summarizer.config.SummarizerProperties;
+import com.example.summarizer.llm.AnthropicClaudeClient;
 import com.example.summarizer.llm.ClaudeClient;
 import com.example.summarizer.llm.FakeClaudeClient;
 import com.example.summarizer.loop.SummarizationService;
@@ -26,7 +30,8 @@ class SummarizerApplicationTest {
     @TestConfiguration
     static class FakeClaude {
         @Bean
-        ClaudeClient claudeClient() {
+        @Primary
+        ClaudeClient fakeClaudeClient() {
             return new FakeClaudeClient().reply(
                     "Cats are pets. They hunt mice. They sleep a lot. They purr. People love cats.");
         }
@@ -47,9 +52,17 @@ class SummarizerApplicationTest {
     @Autowired
     private PatternResolver resolver;
 
+    @Autowired
+    private List<ClaudeClient> claudeClients;
+
     @Test
     void contextStartsAndWiresTheValidator() {
         assertThat(validator).isNotNull();
+    }
+
+    @Test
+    void theRealClientIsRegisteredAndStartsWithoutCredentials() {
+        assertThat(claudeClients).hasAtLeastOneElementOfType(AnthropicClaudeClient.class);
     }
 
     @Test

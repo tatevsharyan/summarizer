@@ -12,7 +12,7 @@ it returns the one with the fewest problems and marks it as not compliant.
 
 | Topic | Decision |
 |---|---|
-| Who runs the loop | Java, using the official Anthropic Java SDK (`com.anthropic:anthropic-java`) |
+| Who runs the loop | Java, using the official Anthropic Java SDK (`com.anthropic:anthropic-java` 3.17.0) |
 | Stack | Java 21, Maven, Spring Boot (web) |
 | Ways to use it | A command-line tool and a REST service, built as one jar with two modes |
 | Pattern | Rule types combined in config, plus named presets |
@@ -207,6 +207,11 @@ Choices made while building, all covered by tests:
 | 10 | Claude's reply is only trimmed, then checked exactly as written | 3 |
 | 11 | An empty reply fails and stays in the history as "(no summary)" | 3 |
 | 12 | Claude failing after attempt 1 returns the best attempt so far with an `interruption` note; failing on attempt 1 is an error (502 / exit 3) | 3 |
+| 13 | The SDK client is created on first use: the app starts without credentials, and a missing key is a clear error on the first request | 4 |
+| 14 | A refusal from Claude is treated like an API failure (rule 12), since retrying the same text rarely helps | 4 |
+| 15 | A reply cut off at `max_tokens` (16,000, room for reasoning) is still checked, and a warning is logged | 4 |
+| 16 | Thinking is left at the model's default; only `effort` is set | 4 |
+| 17 | API errors become one plain message each (bad credentials, unknown model, rate limit, overload, server error, network) | 4 |
 
 ## 12. Getting API access
 
