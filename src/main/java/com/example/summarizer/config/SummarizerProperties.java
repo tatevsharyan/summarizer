@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.TreeMap;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.util.unit.DataSize;
 
 import com.example.summarizer.pattern.PatternSpec;
 
@@ -20,10 +21,14 @@ public record SummarizerProperties(
         Effort effort,
         int maxAttempts,
         int maxInputChars,
+        DataSize maxFileSize,
         Pricing pricing,
         Map<String, PatternSpec> presets) {
 
     public SummarizerProperties {
+        if (maxFileSize == null || maxFileSize.toBytes() < 1) {
+            throw new IllegalArgumentException("summarizer.max-file-size must be set and positive.");
+        }
         if (model == null || model.isBlank()) {
             throw new IllegalArgumentException("summarizer.model must be set.");
         }

@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.util.unit.DataSize;
 
 import com.example.summarizer.config.Effort;
 import com.example.summarizer.config.SummarizerProperties;
@@ -17,7 +18,7 @@ class PatternResolverTest {
 
     static SummarizerProperties propertiesWith(Map<String, PatternSpec> presets) {
         Rate rate = new Rate(BigDecimal.ONE, BigDecimal.ONE);
-        return new SummarizerProperties("claude-haiku-5-5", Effort.MEDIUM, 5, 1000,
+        return new SummarizerProperties("claude-haiku-5-5", Effort.MEDIUM, 5, 1000, DataSize.ofMegabytes(20),
                 new Pricing(100_000, rate, rate), presets);
     }
 

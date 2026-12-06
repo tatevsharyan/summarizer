@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.util.unit.DataSize;
 
 import com.example.summarizer.MutableClock;
 import com.example.summarizer.config.Effort;
@@ -44,7 +45,7 @@ class SummarizationServiceTest {
             "Cats are small furry pets that many people keep in their homes. They hunt. They sleep. They purr.";
 
     private final SummarizerProperties properties = new SummarizerProperties(
-            "claude-haiku-5-5", Effort.MEDIUM, 5, 400_000,
+            "claude-haiku-5-5", Effort.MEDIUM, 5, 400_000, DataSize.ofMegabytes(20),
             new Pricing(100_000,
                     new Rate(new BigDecimal("0.10"), new BigDecimal("0.50")),
                     new Rate(new BigDecimal("0.50"), new BigDecimal("2.50"))),

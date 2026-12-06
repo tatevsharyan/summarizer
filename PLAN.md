@@ -18,8 +18,8 @@ it returns the one with the fewest problems and marks it as not compliant.
 | Pattern | Rule types combined in config, plus named presets |
 | Rules in v1 | Sentence count; words per sentence; total words; total characters |
 | Counting | A sentence ends with `.`, `!` or `?`; a word is anything between spaces that contains a letter or digit |
-| Input | Plain text (stdin or request body), `.txt`/`.md`, PDF (PDFBox), DOCX (Apache POI) |
-| Long input | Sent whole; input over a configurable size limit is rejected with an error |
+| Input | Plain text (stdin or request body), `.txt`/`.md` (UTF-8), PDF (PDFBox 3.0.8), DOCX (Apache POI 6.0.0) |
+| Long input | Sent whole; over 400,000 characters (after reading) or 20 MB (file, before reading) is rejected |
 | Model | `claude-haiku-5-5` by default (lightweight); configurable per request or in config |
 | Effort | `medium` by default (Haiku 5.5's default); configurable |
 | Retry style | Same conversation: the rejected summary and its problems become new turns |
@@ -112,7 +112,8 @@ summarizer:
   model: claude-haiku-5-5
   effort: medium
   max-attempts: 5
-  max-input-chars: 400000
+  max-input-chars: 400000      # checked after reading a file
+  max-file-size: 20MB          # checked before reading a file
   pricing:                      # USD per million tokens, Claude Haiku 5.5
     long-prompt-threshold-tokens: 100000
     standard:    { input: 0.10, output: 0.50 }   # prompt ≤ 100K tokens
@@ -180,14 +181,14 @@ java -jar summarizer.jar serve          # starts REST on :8080
 
 ## 10. Build order
 
-1. Maven project and Spring Boot setup; text splitter, rules, validator, and their tests
-2. Presets, merging presets with inline rules, the properties class, and tests
-3. `ClaudeClient` interface, prompt builder, attempt loop, and tests with the fake client
-4. Real `AnthropicClaudeClient`, plus token, cost and timing tracking
-5. Text extractors (txt, md, pdf, docx) and the size limit
-6. CLI mode
-7. REST endpoints and their errors
-8. Dockerfile and README
+- [x] 1. Maven project and Spring Boot setup; text splitter, rules, validator, and their tests
+- [x] 2. Presets, merging presets with inline rules, the properties class, and tests
+- [x] 3. `ClaudeClient` interface, prompt builder, attempt loop, and tests with the fake client
+- [x] 4. Real `AnthropicClaudeClient`, plus token, cost and timing tracking
+- [x] 5. Text extractors (txt, md, pdf, docx) and the size limit
+- [ ] 6. CLI mode
+- [ ] 7. REST endpoints and their errors
+- [ ] 8. Dockerfile and README
 
 ## 11. Decisions
 
@@ -212,6 +213,11 @@ Choices made while building, all covered by tests:
 | 15 | A reply cut off at `max_tokens` (16,000, room for reasoning) is still checked, and a warning is logged | 4 |
 | 16 | Thinking is left at the model's default; only `effort` is set | 4 |
 | 17 | API errors become one plain message each (bad credentials, unknown model, rate limit, overload, server error, network) | 4 |
+| 18 | A raw file size limit (`max-file-size`, 20 MB) is checked before parsing, besides the character limit after | 5 |
+| 19 | The file type comes from the extension (`.txt`, `.md`, `.markdown`, `.pdf`, `.docx`); anything else is 415 | 5 |
+| 20 | Text files must be UTF-8 (a byte-order mark is removed); other encodings are 422 | 5 |
+| 21 | A PDF with no text layer (a scan) or a password is 422 with its own message; no OCR | 5 |
+| 22 | Markdown is sent as written; Claude reads the syntax fine | 5 |
 
 ## 12. Getting API access
 

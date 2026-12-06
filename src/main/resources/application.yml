@@ -8,7 +8,8 @@ summarizer:
   model: claude-haiku-5-5
   effort: medium            # low | medium | high | xhigh | max
   max-attempts: 5
-  max-input-chars: 400000   # roughly 100K tokens
+  max-input-chars: 400000   # roughly 100K tokens; checked after reading a file
+  max-file-size: 20MB       # checked before reading a file
   pricing:                  # USD per million tokens, Claude Haiku 5.5
     long-prompt-threshold-tokens: 100000
     standard:    { input: 0.10, output: 0.50 }   # input <= 100K tokens
@@ -22,3 +23,8 @@ summarizer:
     one-liner:
       sentence-count: { exact: 1 }
       total-words: { max: 20 }
+
+logging:
+  level:
+    # PDFBox logs every system font it cannot parse the first time it reads a PDF.
+    org.apache.pdfbox.pdmodel.font: error

@@ -29,6 +29,7 @@ class SummarizerPropertiesTest {
                     "summarizer.effort=low",
                     "summarizer.max-attempts=3",
                     "summarizer.max-input-chars=1000",
+                    "summarizer.max-file-size=5MB",
                     "summarizer.pricing.long-prompt-threshold-tokens=100000",
                     "summarizer.pricing.standard.input=0.10",
                     "summarizer.pricing.standard.output=0.50",
