@@ -1,0 +1,177 @@
+# Plan: Pattern-checked text summarizer (Java + Claude)
+
+## 1. What it does
+
+You give it some text and a **pattern** (for example "5 sentences, at most 10 words each").
+A Java program asks Claude for a summary and checks it against the pattern. If the summary
+breaks a rule, Java sends Claude the exact problems in the same conversation and asks again.
+It stops when a summary passes, or after **5 attempts** (configurable). If no attempt passes,
+it returns the one with the fewest problems and marks it as not compliant.
+
+## 2. Decisions
+
+| Topic | Decision |
+|---|---|
+| Who runs the loop | Java, using the official Anthropic Java SDK (`com.anthropic:anthropic-java`) |
+| Stack | Java 21, Maven, Spring Boot (web) |
+| Ways to use it | A command-line tool and a REST service, built as one jar with two modes |
+| Pattern | Rule types combined in config, plus named presets |
+| Rules in v1 | Sentence count; words per sentence; total words; total characters |
+| Counting | A sentence ends with `.`, `!` or `?`; a word is anything between spaces that contains a letter or digit |
+| Input | Plain text (stdin or request body), `.txt`/`.md`, PDF (PDFBox), DOCX (Apache POI) |
+| Long input | Sent whole; input over a configurable size limit is rejected with an error |
+| Model | `claude-haiku-5-5` by default (lightweight); configurable per request or in config |
+| Effort | `medium` by default (Haiku 5.5's default); configurable |
+| Retry style | Same conversation: the rejected summary and its problems become new turns |
+| Max attempts | 5 by default. When all fail, return the attempt with the fewest problems and `compliant: false` |
+| Output | Summary, compliance flag, tokens and cost per attempt and in total, time per attempt and in total |
+| REST access | No login, for local use only. Credentials stay on the server |
+| Credentials | `ant auth login` locally (picked up by the SDK), or `ANTHROPIC_API_KEY` (required in Docker) |
+| Tests | JUnit 5 with a fake Claude (no API calls in tests), a Dockerfile, a README with examples |
+| Package | `com.example.summarizer` |
+
+## 3. Code layout (`com.example.summarizer`)
+
+```
+rules/      Rule interface + SentenceCountRule, WordsPerSentenceRule,
+            TotalWordsRule, TotalCharsRule; Violation record
+text/       TextSplitter: sentences + words (simple rules)
+validate/   Validator: runs all rules → ValidationResult(ok, violations)
+pattern/    Pattern (list of rules), PresetRegistry (from application.yml),
+            PatternParser (preset name and/or inline rules → Pattern)
+llm/        ClaudeClient interface; AnthropicClaudeClient (SDK);
+            PromptBuilder (system prompt and feedback, both generated from the rules)
+loop/       SummarizationService: the attempt loop, picks the best attempt,
+            records tokens and timing
+extract/    TextExtractor: plain / txt / md / pdf / docx, plus the size limit
+api/        SummarizeController (REST), error handler
+cli/        CLI mode (Spring runs without the web server)
+config/     SummarizerProperties (model, effort, maxAttempts, maxInputChars,
+            pricing, presets)
+```
+
+## 4. Checker
+
+- **Splitting:** the text is trimmed and runs of whitespace are collapsed. A sentence ends at
+  `.`, `!` or `?` (a run of them counts once), optionally followed by closing quotes or
+  brackets, and then whitespace or the end of the text. Leftover text with no ending mark
+  counts as a final sentence. A word is any whitespace-separated token that contains at least
+  one letter or digit. A piece with no words (a stray "...") is not a sentence. Abbreviations
+  such as "Dr." end a sentence; that is accepted as part of the simple rules.
+- **Empty summary:** always fails (`nonEmpty`), even if the pattern has only maximums.
+- **Rules**, each with optional settings:
+  - `sentenceCount`: `exact` or `min`/`max`
+  - `wordsPerSentence`: `min`/`max`, checked for each sentence
+  - `totalWords`: `min`/`max`
+  - `totalChars`: `min`/`max`
+- **Problems are specific:** each one names the rule, what was expected, what was found, and
+  which sentence. Example: "Sentence 3 has 13 words; max is 10."
+- **Best attempt:** fewest problems wins; on a tie, the later attempt wins.
+- Java checks form only. Whether the summary is meaningful depends on the prompt (§5).
+
+## 5. Talking to Claude
+
+System prompt (the rules part is generated from the pattern by each rule's `describe()`):
+
+```
+You are a summarizer. Read the text and write one summary of it.
+
+Content:
+- The summary must be meaningful and must represent the main topic and the
+  core meaning of the text, not side details or examples.
+- Use only information from the text. Do not add opinions or facts that are
+  not in it.
+
+Form (a program checks these rules exactly):
+- <rules from the pattern, one per line, e.g.
+   "Exactly 5 sentences.", "Each sentence has at most 10 words.">
+- A sentence ends with ".", "!" or "?". A word is any group of characters
+  between spaces that contains a letter or digit.
+
+Output only the summary: no title, no preamble, no quotes, no bullet points.
+```
+
+- The text goes in the first user message.
+- When a summary is rejected, the next user turn says: "REJECTED. Problems: … Rewrite the
+  whole summary so it follows every rule." When a summary passes, the loop stops.
+- Network and rate-limit errors are retried by the SDK and don't use up an attempt. A hard
+  API failure returns 502 from REST and exit code 3 from the CLI.
+
+## 6. Configuration (`application.yml`)
+
+```yaml
+summarizer:
+  model: claude-haiku-5-5
+  effort: medium
+  max-attempts: 5
+  max-input-chars: 400000
+  pricing:                      # USD per million tokens, Claude Haiku 5.5
+    long-prompt-threshold-tokens: 100000
+    standard:  { input: 0.10, output: 0.50 }   # prompt ≤ 100K tokens
+    long:      { input: 0.50, output: 2.50 }   # prompt > 100K tokens
+  presets:
+    five-short: { sentenceCount: {exact: 5}, wordsPerSentence: {max: 10} }
+    tweet:      { totalChars: {max: 280} }
+    one-liner:  { sentenceCount: {exact: 1}, totalWords: {max: 20} }
+```
+
+- Each attempt is priced at the rate for its own input size. Retries resend the whole
+  conversation, so a long document can cross the 100K line on later attempts.
+- Output tokens include Claude's internal reasoning, which is billed as output.
+- If a request gives both a preset and inline rules, inline rules override the preset's
+  rules of the same type.
+
+## 7. CLI
+
+```
+java -jar summarizer.jar summarize [FILE | -] --preset five-short
+     [--sentences 5] [--max-words-per-sentence 10] [--max-words N] [--max-chars N]
+     [--max-attempts 5] [--model ...] [--json]
+java -jar summarizer.jar serve          # starts REST on :8080
+```
+
+- Without `--json`: the summary, then a status line such as
+  `✓ compliant · 2 attempts · 1,234 tokens · $0.0004 · 3.1s`.
+- Exit codes: 0 = compliant, 2 = best attempt not compliant, 1 = bad input, 3 = API error.
+
+## 8. REST
+
+- `POST /api/summarize` — JSON `{text, preset?, rules?, maxAttempts?, model?}`
+- `POST /api/summarize/file` — multipart: `file` plus optional `preset` and `rules` (JSON)
+- `GET /api/presets` — lists the presets
+- Response:
+  ```json
+  {"summary": "...", "compliant": true, "violations": [],
+   "attempts": [{"n":1,"summary":"...","violations":[],"inputTokens":0,"outputTokens":0,"costUsd":0,"durationMs":0}],
+   "totals": {"inputTokens":0,"outputTokens":0,"costUsd":0,"durationMs":0}}
+  ```
+- Errors: 400 bad rules or unknown preset, 413 input too large, 415/422 unsupported or
+  unreadable file, 502 Claude API failure.
+
+## 9. Tests
+
+- Splitter and rules: `!?`, missing final punctuation, numbers, extra whitespace, empty summary.
+- Loop, with a `FakeClaudeClient`: passes first try; fails then passes; all 5 fail and the best
+  is returned; retries carry the earlier turns.
+- Extractors: small PDF and DOCX fixtures.
+- REST: MockMvc. CLI: exit codes.
+
+## 10. Build order
+
+1. Maven project and Spring Boot setup; text splitter, rules, validator, and their tests
+2. Presets, merging presets with inline rules, the properties class, and tests
+3. `ClaudeClient` interface, prompt builder, attempt loop, and tests with the fake client
+4. Real `AnthropicClaudeClient`, plus token, cost and timing tracking
+5. Text extractors (txt, md, pdf, docx) and the size limit
+6. CLI mode
+7. REST endpoints and their errors
+8. Dockerfile and README
+
+## 11. Getting API access
+
+1. Locally: install Anthropic's `ant` CLI and run `ant auth login` (Claude Console account,
+   platform.claude.com). The Java SDK picks up that sign-in; no key to copy.
+2. Docker: create a key in the Claude Console under **Settings → API Keys** and pass it as
+   `ANTHROPIC_API_KEY`. Never commit it.
+
+A Claude Pro/Max subscription does not include API access; the Console bills per token.
