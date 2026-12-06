@@ -6,16 +6,53 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
+import com.example.summarizer.config.Effort;
+import com.example.summarizer.config.SummarizerProperties;
+import com.example.summarizer.pattern.PatternResolver;
+import com.example.summarizer.pattern.PresetRegistry;
 import com.example.summarizer.validate.Validator;
 
+/** Starts the real application with the real application.yml. */
 @SpringBootTest
 class SummarizerApplicationTest {
 
     @Autowired
     private Validator validator;
 
+    @Autowired
+    private SummarizerProperties properties;
+
+    @Autowired
+    private PresetRegistry presets;
+
+    @Autowired
+    private PatternResolver resolver;
+
     @Test
     void contextStartsAndWiresTheValidator() {
         assertThat(validator).isNotNull();
+    }
+
+    @Test
+    void defaultsFromApplicationYml() {
+        assertThat(properties.model()).isEqualTo("claude-haiku-5-5");
+        assertThat(properties.effort()).isEqualTo(Effort.MEDIUM);
+        assertThat(properties.maxAttempts()).isEqualTo(5);
+        assertThat(properties.maxInputChars()).isEqualTo(400_000);
+        assertThat(properties.pricing().longPromptThresholdTokens()).isEqualTo(100_000);
+        assertThat(properties.pricing().standard().input()).isEqualByComparingTo("0.10");
+        assertThat(properties.pricing().standard().output()).isEqualByComparingTo("0.50");
+        assertThat(properties.pricing().longPrompt().input()).isEqualByComparingTo("0.50");
+        assertThat(properties.pricing().longPrompt().output()).isEqualByComparingTo("2.50");
+    }
+
+    @Test
+    void configuredPresetsResolve() {
+        assertThat(presets.names()).containsExactly("five-short", "one-liner", "tweet");
+        assertThat(resolver.resolve("five-short", null).describe()).containsExactly(
+                "The summary has exactly 5 sentences.",
+                "Each sentence has at most 10 words.");
+        assertThat(resolver.resolve("tweet", null).rules()).hasSize(1);
+        assertThat(resolver.resolve("one-liner", null).rules()).hasSize(2);
     }
 }

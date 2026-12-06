@@ -3,3 +3,22 @@ spring:
     name: summarizer
   main:
     banner-mode: off
+
+summarizer:
+  model: claude-haiku-5-5
+  effort: medium            # low | medium | high | xhigh | max
+  max-attempts: 5
+  max-input-chars: 400000   # roughly 100K tokens
+  pricing:                  # USD per million tokens, Claude Haiku 5.5
+    long-prompt-threshold-tokens: 100000
+    standard:    { input: 0.10, output: 0.50 }   # input <= 100K tokens
+    long-prompt: { input: 0.50, output: 2.50 }   # input >  100K tokens
+  presets:
+    five-short:
+      sentence-count: { exact: 5 }
+      words-per-sentence: { max: 10 }
+    tweet:
+      total-chars: { max: 280 }
+    one-liner:
+      sentence-count: { exact: 1 }
+      total-words: { max: 20 }

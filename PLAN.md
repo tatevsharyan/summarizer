@@ -107,13 +107,23 @@ summarizer:
   max-input-chars: 400000
   pricing:                      # USD per million tokens, Claude Haiku 5.5
     long-prompt-threshold-tokens: 100000
-    standard:  { input: 0.10, output: 0.50 }   # prompt ≤ 100K tokens
-    long:      { input: 0.50, output: 2.50 }   # prompt > 100K tokens
+    standard:    { input: 0.10, output: 0.50 }   # prompt ≤ 100K tokens
+    long-prompt: { input: 0.50, output: 2.50 }   # prompt > 100K tokens
   presets:
-    five-short: { sentenceCount: {exact: 5}, wordsPerSentence: {max: 10} }
-    tweet:      { totalChars: {max: 280} }
-    one-liner:  { sentenceCount: {exact: 1}, totalWords: {max: 20} }
+    five-short:
+      sentence-count: { exact: 5 }
+      words-per-sentence: { max: 10 }
+    tweet:
+      total-chars: { max: 280 }
+    one-liner:
+      sentence-count: { exact: 1 }
+      total-words: { max: 20 }
 ```
+
+- The YAML uses kebab-case (`sentence-count`); requests use camelCase (`sentenceCount`).
+- Every value and every preset is checked at startup; a bad one stops the app with a message
+  naming the property or preset.
+- A request with no preset and no inline rules is rejected, listing the known presets.
 
 - Each attempt is priced at the rate for its own input size. Retries resend the whole
   conversation, so a long document can cross the 100K line on later attempts.
