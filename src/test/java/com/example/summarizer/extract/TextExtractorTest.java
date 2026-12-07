@@ -31,7 +31,7 @@ class TextExtractorTest {
 
     private static TextExtractor extractor(int maxInputChars, DataSize maxFileSize) {
         Rate rate = new Rate(BigDecimal.ONE, BigDecimal.ONE);
-        return new TextExtractor(new SummarizerProperties("claude-haiku-5-5", Effort.MEDIUM, 5,
+        return new TextExtractor(new SummarizerProperties("claude-haiku-5-5", Effort.MEDIUM, 5, 10,
                 maxInputChars, maxFileSize, new Pricing(100_000, rate, rate), Map.of()));
     }
 

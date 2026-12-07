@@ -23,7 +23,7 @@ it returns the one with the fewest problems and marks it as not compliant.
 | Model | `claude-haiku-5-5` by default (lightweight); configurable per request or in config |
 | Effort | `medium` by default (Haiku 5.5's default); configurable |
 | Retry style | Same conversation: the rejected summary and its problems become new turns |
-| Max attempts | 5 by default. When all fail, return the attempt with the fewest problems and `compliant: false` |
+| Max attempts | 5 by default; a request may ask for at most 10 (`max-attempts-limit`). When all fail, return the attempt with the fewest problems and `compliant: false` |
 | Output | Summary, compliance flag, tokens and cost per attempt and in total, time per attempt and in total |
 | REST access | No login, for local use only. Credentials stay on the server |
 | Credentials | `ant auth login` locally (picked up by the SDK), or `ANTHROPIC_API_KEY` (required in Docker) |
@@ -44,7 +44,7 @@ llm/        ClaudeClient interface; AnthropicClaudeClient (SDK);
 loop/       SummarizationService: the attempt loop, picks the best attempt,
             records tokens and timing
 extract/    TextExtractor: plain / txt / md / pdf / docx, plus the size limit
-api/        SummarizeController (REST), error handler
+api/        SummarizeController (REST), ApiErrorHandler (problem details)
 cli/        Cli (picks the mode), CliArguments (parsing, usage), SummarizeCommand
             (Spring runs without the web server)
 config/     SummarizerProperties (model, effort, maxAttempts, maxInputChars,
@@ -113,6 +113,7 @@ summarizer:
   model: claude-haiku-5-5
   effort: medium
   max-attempts: 5
+  max-attempts-limit: 10       # the most a request may ask for
   max-input-chars: 400000      # checked after reading a file
   max-file-size: 20MB          # checked before reading a file
   pricing:                      # USD per million tokens, Claude Haiku 5.5
@@ -161,8 +162,10 @@ java -jar summarizer.jar serve          # starts REST on :8080
 ## 8. REST
 
 - `POST /api/summarize` — JSON `{text, preset?, rules?, maxAttempts?, model?}`
-- `POST /api/summarize/file` — multipart: `file` plus optional `preset` and `rules` (JSON)
-- `GET /api/presets` — lists the presets
+- `POST /api/summarize/file` — multipart: `file` plus optional `preset`, `rules` (the same JSON
+  object, as a string), `maxAttempts` and `model`
+- `GET /api/presets` — each preset's `name`, `rules` (only the limits it sets) and `description`
+  (the lines sent to Claude)
 - Response:
   ```json
   {"summary": "...", "compliant": true, "violations": [], "bestAttempt": 1,
@@ -171,8 +174,11 @@ java -jar summarizer.jar serve          # starts REST on :8080
    "totals": {"inputTokens":0,"outputTokens":0,"costUsd":0,"durationMs":0}}
   ```
 - A run cut short by an API failure after attempt 1 is still a 200, with `interruption` set.
-- Errors: 400 bad rules or unknown preset, 413 input too large, 415/422 unsupported or
-  unreadable file, 502 Claude API failure on the first attempt.
+- Errors: 400 bad rules, unknown preset or bad JSON, 413 input too large, 415/422 unsupported or
+  unreadable file, 502 Claude API failure on the first attempt. Every error is an RFC 9457
+  problem detail (`application/problem+json`) with a plain-sentence `detail`, e.g.
+  `{"status":400,"title":"Bad Request","detail":"Unknown preset \"short\". Known presets: …","instance":"/api/summarize"}`.
+- The server listens on 127.0.0.1 only (`server.address`); Docker sets `SERVER_ADDRESS=0.0.0.0`.
 
 ## 9. Tests
 
@@ -190,7 +196,7 @@ java -jar summarizer.jar serve          # starts REST on :8080
 - [x] 4. Real `AnthropicClaudeClient`, plus token, cost and timing tracking
 - [x] 5. Text extractors (txt, md, pdf, docx) and the size limit
 - [x] 6. CLI mode
-- [ ] 7. REST endpoints and their errors
+- [x] 7. REST endpoints and their errors
 - [ ] 8. Dockerfile and README
 
 ## 11. Decisions
@@ -229,6 +235,13 @@ Choices made while building, all covered by tests:
 | 28 | In CLI mode logs are bare messages on stderr: this app's progress lines and warnings only. `serve` keeps Spring Boot's standard logging | 6 |
 | 29 | An option given twice is an error rather than "last one wins" | 6 |
 | 30 | JSON writes decimals plainly (`spring.jackson.write.write-bigdecimal-as-plain`), never `1E-6` | 6 |
+| 31 | Errors are RFC 9457 problem details with a plain `detail`; Spring's own errors (404, wrong content type, missing file part) come out in the same shape | 7 |
+| 32 | An unknown JSON field is a 400 naming it (`"rules.sentenceCounts"`), so a typo never silently drops a rule | 7 |
+| 33 | The server binds to 127.0.0.1 by default, since there is no login | 7 |
+| 34 | The upload limit (`spring.servlet.multipart.*`) follows `summarizer.max-file-size`; Tomcat refusing an upload is a 413 problem as well | 7 |
+| 35 | The file endpoint takes `rules` as a JSON string form field, with `maxAttempts` and `model` as plain fields | 7 |
+| 36 | `GET /api/presets` lists only the limits each preset sets, plus the descriptions Claude sees | 7 |
+| 37 | A request may ask for at most `max-attempts-limit` (10) attempts, since each is paid: above it is 400 / exit 1, checked in the loop so the CLI and both endpoints share it. A default above the limit stops startup | 7 |
 
 ## 12. Getting API access
 

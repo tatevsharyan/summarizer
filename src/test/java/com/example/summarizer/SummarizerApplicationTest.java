@@ -81,6 +81,7 @@ class SummarizerApplicationTest {
         assertThat(properties.model()).isEqualTo("claude-haiku-5-5");
         assertThat(properties.effort()).isEqualTo(Effort.MEDIUM);
         assertThat(properties.maxAttempts()).isEqualTo(5);
+        assertThat(properties.maxAttemptsLimit()).isEqualTo(10);
         assertThat(properties.maxInputChars()).isEqualTo(400_000);
         assertThat(properties.pricing().longPromptThresholdTokens()).isEqualTo(100_000);
         assertThat(properties.pricing().standard().input()).isEqualByComparingTo("0.10");

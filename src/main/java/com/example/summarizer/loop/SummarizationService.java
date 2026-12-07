@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import com.example.summarizer.config.SummarizerProperties;
+import com.example.summarizer.extract.InputException;
 import com.example.summarizer.llm.ChatTurn;
 import com.example.summarizer.llm.ClaudeClient;
 import com.example.summarizer.llm.ClaudeException;
@@ -53,9 +54,16 @@ public class SummarizationService {
      * so far, with {@link SummaryResult#interruption()} saying what happened.
      *
      * @throws ClaudeException when Claude fails on the very first attempt
+     * @throws InputException   when the request asks for more attempts than
+     *                          {@code summarizer.max-attempts-limit} allows
      */
     public SummaryResult summarize(SummaryRequest request) {
         int maxAttempts = request.maxAttempts() != null ? request.maxAttempts() : properties.maxAttempts();
+        if (maxAttempts > properties.maxAttemptsLimit()) {
+            // Every attempt is a paid request, so a caller cannot ask for an unbounded number.
+            throw new InputException(InputException.Kind.EMPTY, "At most " + properties.maxAttemptsLimit()
+                    + " attempts are allowed (summarizer.max-attempts-limit); " + maxAttempts + " were asked for.");
+        }
         String model = request.model() != null && !request.model().isBlank()
                 ? request.model().strip()
                 : properties.model();

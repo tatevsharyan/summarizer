@@ -20,6 +20,7 @@ public record SummarizerProperties(
         String model,
         Effort effort,
         int maxAttempts,
+        int maxAttemptsLimit,
         int maxInputChars,
         DataSize maxFileSize,
         Pricing pricing,
@@ -35,6 +36,14 @@ public record SummarizerProperties(
         Objects.requireNonNull(effort, "summarizer.effort must be set.");
         if (maxAttempts < 1) {
             throw new IllegalArgumentException("summarizer.max-attempts must be at least 1, was " + maxAttempts + ".");
+        }
+        if (maxAttemptsLimit < 1) {
+            throw new IllegalArgumentException(
+                    "summarizer.max-attempts-limit must be at least 1, was " + maxAttemptsLimit + ".");
+        }
+        if (maxAttempts > maxAttemptsLimit) {
+            throw new IllegalArgumentException("summarizer.max-attempts (" + maxAttempts
+                    + ") is above summarizer.max-attempts-limit (" + maxAttemptsLimit + ").");
         }
         if (maxInputChars < 1) {
             throw new IllegalArgumentException("summarizer.max-input-chars must be at least 1, was " + maxInputChars + ".");

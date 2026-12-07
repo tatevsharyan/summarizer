@@ -1,11 +1,14 @@
 package com.example.summarizer.pattern;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import com.example.summarizer.rules.Bounds;
 
 /**
  * Limits for one rule as written in config or a request: either {@code exact}, or
  * {@code min} and/or {@code max}.
  */
+@JsonInclude(JsonInclude.Include.NON_NULL) // presets list only the limits they set
 public record BoundsSpec(Integer exact, Integer min, Integer max) {
 
     public static BoundsSpec exactly(int n) {

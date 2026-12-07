@@ -15,6 +15,7 @@ import com.example.summarizer.config.Effort;
 import com.example.summarizer.config.SummarizerProperties;
 import com.example.summarizer.config.SummarizerProperties.Pricing;
 import com.example.summarizer.config.SummarizerProperties.Rate;
+import com.example.summarizer.extract.InputException;
 import com.example.summarizer.llm.ChatTurn;
 import com.example.summarizer.llm.ClaudeException;
 import com.example.summarizer.llm.ClaudeReply;
@@ -45,7 +46,7 @@ class SummarizationServiceTest {
             "Cats are small furry pets that many people keep in their homes. They hunt. They sleep. They purr.";
 
     private final SummarizerProperties properties = new SummarizerProperties(
-            "claude-haiku-5-5", Effort.MEDIUM, 5, 400_000, DataSize.ofMegabytes(20),
+            "claude-haiku-5-5", Effort.MEDIUM, 5, 10, 400_000, DataSize.ofMegabytes(20),
             new Pricing(100_000,
                     new Rate(new BigDecimal("0.10"), new BigDecimal("0.50")),
                     new Rate(new BigDecimal("0.50"), new BigDecimal("2.50"))),
@@ -211,5 +212,23 @@ class SummarizationServiceTest {
         assertThatThrownBy(() -> new SummaryRequest(TEXT, FIVE_SHORT, 0, null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("maxAttempts must be at least 1, was 0.");
+    }
+
+    @Test
+    void refusesMoreAttemptsThanTheLimitBeforeCallingClaude() {
+        SummaryRequest tooMany = new SummaryRequest(TEXT, FIVE_SHORT, 11, null);
+
+        assertThatThrownBy(() -> service.summarize(tooMany))
+                .isInstanceOfSatisfying(InputException.class,
+                        e -> assertThat(e.kind()).isEqualTo(InputException.Kind.EMPTY))
+                .hasMessage("At most 10 attempts are allowed (summarizer.max-attempts-limit); 11 were asked for.");
+        assertThat(claude.requests()).isEmpty();
+    }
+
+    @Test
+    void allowsExactlyTheLimit() {
+        claude.reply(GOOD);
+
+        assertThat(service.summarize(new SummaryRequest(TEXT, FIVE_SHORT, 10, null)).compliant()).isTrue();
     }
 }

@@ -1,5 +1,8 @@
 package com.example.summarizer.pattern;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -13,6 +16,7 @@ import com.example.summarizer.rules.WordsPerSentenceRule;
  * A pattern as written in config or a request: one optional entry per rule type. Used for
  * presets in {@code application.yml} and for inline rules in REST and CLI requests.
  */
+@JsonInclude(JsonInclude.Include.NON_NULL) // presets list only the limits they set
 public record PatternSpec(
         BoundsSpec sentenceCount,
         BoundsSpec wordsPerSentence,
@@ -21,6 +25,7 @@ public record PatternSpec(
 
     public static final PatternSpec EMPTY = new PatternSpec(null, null, null, null);
 
+    @JsonIgnore // a helper, not a field of the JSON
     public boolean isEmpty() {
         return sentenceCount == null && wordsPerSentence == null && totalWords == null && totalChars == null;
     }

@@ -7,11 +7,24 @@ spring:
     write:
       # Costs such as 0.0000001 print as plain numbers, not 1E-7.
       write-bigdecimal-as-plain: true
+    deserialization:
+      # A typo such as "sentenceCounts" is a 400, not a rule silently left out.
+      fail-on-unknown-properties: true
+  servlet:
+    multipart:
+      # The upload limit follows summarizer.max-file-size; the controller checks it again.
+      max-file-size: ${summarizer.max-file-size}
+      max-request-size: ${summarizer.max-file-size}
+
+server:
+  # No login, so only this machine can reach the API. Docker sets SERVER_ADDRESS=0.0.0.0.
+  address: 127.0.0.1
 
 summarizer:
   model: claude-haiku-5-5
   effort: medium            # low | medium | high | xhigh | max
   max-attempts: 5
+  max-attempts-limit: 10    # the most a request (--max-attempts, maxAttempts) may ask for
   max-input-chars: 400000   # roughly 100K tokens; checked after reading a file
   max-file-size: 20MB       # checked before reading a file
   pricing:                  # USD per million tokens, Claude Haiku 5.5

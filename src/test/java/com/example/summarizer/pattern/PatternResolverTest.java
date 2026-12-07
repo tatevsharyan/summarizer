@@ -18,7 +18,7 @@ class PatternResolverTest {
 
     static SummarizerProperties propertiesWith(Map<String, PatternSpec> presets) {
         Rate rate = new Rate(BigDecimal.ONE, BigDecimal.ONE);
-        return new SummarizerProperties("claude-haiku-5-5", Effort.MEDIUM, 5, 1000, DataSize.ofMegabytes(20),
+        return new SummarizerProperties("claude-haiku-5-5", Effort.MEDIUM, 5, 10, 1000, DataSize.ofMegabytes(20),
                 new Pricing(100_000, rate, rate), presets);
     }
 

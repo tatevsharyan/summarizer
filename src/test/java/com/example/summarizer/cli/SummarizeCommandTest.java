@@ -50,7 +50,7 @@ class SummarizeCommandTest {
     private static final String FOUR = "Cats are pets. They hunt mice. They sleep a lot. They purr.";
 
     private final SummarizerProperties properties = new SummarizerProperties(
-            "claude-haiku-5-5", Effort.MEDIUM, 2, 1_000, DataSize.ofKilobytes(10),
+            "claude-haiku-5-5", Effort.MEDIUM, 2, 10, 1_000, DataSize.ofKilobytes(10),
             new Pricing(100_000,
                     new Rate(new BigDecimal("0.10"), new BigDecimal("0.50")),
                     new Rate(new BigDecimal("0.50"), new BigDecimal("2.50"))),
@@ -220,6 +220,14 @@ class SummarizeCommandTest {
         assertThat(claude.lastRequest().system())
                 .contains("exactly 3 sentences")
                 .contains("at most 10 words");
+    }
+
+    @Test
+    void moreAttemptsThanTheLimitExitsOne() {
+        assertThat(run(stdin("Some text."), "--preset", "tweet", "--max-attempts", "11")).isEqualTo(1);
+        assertThat(err()).isEqualTo(
+                "Error: At most 10 attempts are allowed (summarizer.max-attempts-limit); 11 were asked for.\n");
+        assertThat(claude.requests()).isEmpty();
     }
 
     @Test

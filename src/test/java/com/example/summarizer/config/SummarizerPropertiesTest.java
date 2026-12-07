@@ -28,6 +28,7 @@ class SummarizerPropertiesTest {
                     "summarizer.model=claude-haiku-5-5",
                     "summarizer.effort=low",
                     "summarizer.max-attempts=3",
+                    "summarizer.max-attempts-limit=8",
                     "summarizer.max-input-chars=1000",
                     "summarizer.max-file-size=5MB",
                     "summarizer.pricing.long-prompt-threshold-tokens=100000",
@@ -46,6 +47,7 @@ class SummarizerPropertiesTest {
             assertThat(props.model()).isEqualTo("claude-haiku-5-5");
             assertThat(props.effort()).isEqualTo(Effort.LOW);
             assertThat(props.maxAttempts()).isEqualTo(3);
+            assertThat(props.maxAttemptsLimit()).isEqualTo(8);
             assertThat(props.maxInputChars()).isEqualTo(1000);
             assertThat(props.pricing().standard().input()).isEqualByComparingTo("0.10");
             assertThat(props.pricing().longPrompt().output()).isEqualByComparingTo("2.50");
@@ -68,6 +70,20 @@ class SummarizerPropertiesTest {
         runner.withPropertyValues("summarizer.max-attempts=0").run(context ->
                 assertThat(context).getFailure().hasRootCauseMessage(
                         "summarizer.max-attempts must be at least 1, was 0."));
+    }
+
+    @Test
+    void aDefaultAboveTheLimitStopsStartup() {
+        runner.withPropertyValues("summarizer.max-attempts=9").run(context ->
+                assertThat(context).getFailure().hasRootCauseMessage(
+                        "summarizer.max-attempts (9) is above summarizer.max-attempts-limit (8)."));
+    }
+
+    @Test
+    void aZeroLimitStopsStartup() {
+        runner.withPropertyValues("summarizer.max-attempts-limit=0").run(context ->
+                assertThat(context).getFailure().hasRootCauseMessage(
+                        "summarizer.max-attempts-limit must be at least 1, was 0."));
     }
 
     @Test

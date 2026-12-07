@@ -44,7 +44,8 @@ public record CliArguments(
               --max-chars N                  At most N characters in total
 
             Options:
-              --max-attempts N               Give up after N attempts (default from application.yml)
+              --max-attempts N               Give up after N attempts (default and upper limit
+                                             in application.yml: 5 and 10)
               --model ID                     Claude model to use, e.g. claude-haiku-5-5
               --json                         Print the full result as JSON
               -h, --help                     Show this help

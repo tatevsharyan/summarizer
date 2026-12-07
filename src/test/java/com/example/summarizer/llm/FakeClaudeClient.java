@@ -43,6 +43,13 @@ public class FakeClaudeClient implements ClaudeClient {
         return this;
     }
 
+    /** Forgets the script and the requests, for a fake shared by several tests. */
+    public FakeClaudeClient reset() {
+        script.clear();
+        requests.clear();
+        return this;
+    }
+
     @Override
     public ClaudeReply send(ClaudeRequest request) {
         requests.add(request);
