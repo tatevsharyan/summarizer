@@ -2,7 +2,9 @@ package com.example.summarizer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,6 +13,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 
+import com.example.summarizer.cli.SummarizeCommand;
 import com.example.summarizer.config.Effort;
 import com.example.summarizer.config.SummarizerProperties;
 import com.example.summarizer.llm.AnthropicClaudeClient;
@@ -22,6 +25,8 @@ import com.example.summarizer.loop.SummaryResult;
 import com.example.summarizer.pattern.PatternResolver;
 import com.example.summarizer.pattern.PresetRegistry;
 import com.example.summarizer.validate.Validator;
+
+import tools.jackson.databind.json.JsonMapper;
 
 /** Starts the real application with the real application.yml and a fake Claude. */
 @SpringBootTest
@@ -54,6 +59,12 @@ class SummarizerApplicationTest {
 
     @Autowired
     private List<ClaudeClient> claudeClients;
+
+    @Autowired
+    private JsonMapper json;
+
+    @Autowired
+    private SummarizeCommand summarizeCommand;
 
     @Test
     void contextStartsAndWiresTheValidator() {
@@ -97,5 +108,16 @@ class SummarizerApplicationTest {
         assertThat(result.model()).isEqualTo("claude-haiku-5-5");
         // 1,000 input and 100 output tokens at the standard Haiku 5.5 rate.
         assertThat(result.totals().costUsd()).isEqualByComparingTo("0.000150");
+    }
+
+    @Test
+    void theCliCommandIsWired() {
+        assertThat(summarizeCommand).isNotNull();
+    }
+
+    @Test
+    void jsonWritesSmallCostsAsPlainDecimals() {
+        assertThat(json.writeValueAsString(Map.of("costUsd", new BigDecimal("0.0000006"))))
+                .isEqualTo("{\"costUsd\":0.0000006}");
     }
 }

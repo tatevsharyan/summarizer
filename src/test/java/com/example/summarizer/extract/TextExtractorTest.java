@@ -3,6 +3,7 @@ package com.example.summarizer.extract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -103,6 +104,50 @@ class TextExtractorTest {
                 .isInstanceOfSatisfying(InputException.class, e -> assertThat(e.kind()).isEqualTo(Kind.EMPTY))
                 .hasMessage("The text has no text to summarize.");
         assertThatThrownBy(() -> extractor.fromText(null)).isInstanceOf(InputException.class);
+    }
+
+    // --- standard input ---
+
+    @Test
+    void standardInputIsReadAsUtf8() {
+        assertThat(extractor.fromStdin(new ByteArrayInputStream(utf8("\uFEFF  Բարև, cats.\n"))))
+                .isEqualTo("Բարև, cats.");
+    }
+
+    @Test
+    void standardInputMustBeUtf8() {
+        byte[] latin1 = "café".getBytes(StandardCharsets.ISO_8859_1);
+
+        assertThatThrownBy(() -> extractor.fromStdin(new ByteArrayInputStream(latin1)))
+                .isInstanceOfSatisfying(InputException.class, e -> assertThat(e.kind()).isEqualTo(Kind.UNREADABLE))
+                .hasMessage("Standard input is not UTF-8 text.");
+    }
+
+    @Test
+    void standardInputOverTheFileSizeLimitIsCutOff() {
+        TextExtractor tiny = extractor(1_000, DataSize.ofBytes(10));
+
+        assertThat(tiny.fromStdin(new ByteArrayInputStream(utf8("0123456789")))).isEqualTo("0123456789");
+        assertThatThrownBy(() -> tiny.fromStdin(new ByteArrayInputStream(utf8("0123456789X"))))
+                .isInstanceOfSatisfying(InputException.class, e -> assertThat(e.kind()).isEqualTo(Kind.TOO_LARGE))
+                .hasMessage("Standard input is over the limit of 10 bytes (summarizer.max-file-size).");
+    }
+
+    @Test
+    void blankStandardInputIsRejected() {
+        assertThatThrownBy(() -> extractor.fromStdin(new ByteArrayInputStream(new byte[0])))
+                .isInstanceOfSatisfying(InputException.class, e -> assertThat(e.kind()).isEqualTo(Kind.EMPTY))
+                .hasMessage("Standard input has no text to summarize.");
+    }
+
+    @Test
+    void theFileSizeCanBeCheckedBeforeReading() {
+        TextExtractor tiny = extractor(1_000, DataSize.ofBytes(10));
+
+        tiny.checkFileSize("ok.pdf", 10);
+        assertThatThrownBy(() -> tiny.checkFileSize("big.pdf", 11))
+                .isInstanceOfSatisfying(InputException.class, e -> assertThat(e.kind()).isEqualTo(Kind.TOO_LARGE))
+                .hasMessage("\"big.pdf\" is 11 bytes; the limit is 10 bytes (summarizer.max-file-size).");
     }
 
     @Test

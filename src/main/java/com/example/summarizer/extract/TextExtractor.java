@@ -2,6 +2,7 @@ package com.example.summarizer.extract;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
@@ -46,6 +47,36 @@ public class TextExtractor {
     }
 
     /**
+     * Standard input, read as UTF-8 text. Reads at most one byte past
+     * {@code summarizer.max-file-size}, so endless input is cut off rather than buffered.
+     */
+    public String fromStdin(InputStream in) {
+        String what = "Standard input";
+        byte[] content;
+        try {
+            content = in.readNBytes((int) Math.min(maxFileBytes + 1, Integer.MAX_VALUE - 8));
+        } catch (IOException e) {
+            throw new InputException(Kind.UNREADABLE, "Cannot read standard input: " + e.getMessage(), e);
+        }
+        if (content.length > maxFileBytes) {
+            throw new InputException(Kind.TOO_LARGE, what + " is over the limit of " + maxFileBytes
+                    + " bytes (summarizer.max-file-size).");
+        }
+        return checked(utf8(what, content), what);
+    }
+
+    /**
+     * Rejects a file over {@code summarizer.max-file-size}. Callers that know the size before
+     * reading (the CLI) call this first; {@link #fromFile} checks again either way.
+     */
+    public void checkFileSize(String fileName, long bytes) {
+        if (bytes > maxFileBytes) {
+            throw new InputException(Kind.TOO_LARGE, "\"" + fileName + "\" is " + bytes
+                    + " bytes; the limit is " + maxFileBytes + " bytes (summarizer.max-file-size).");
+        }
+    }
+
+    /**
      * A file, typed by its extension: {@code .txt}, {@code .md}/{@code .markdown},
      * {@code .pdf} or {@code .docx}.
      *
@@ -54,12 +85,9 @@ public class TextExtractor {
     public String fromFile(String fileName, byte[] content) {
         String name = fileName == null ? "" : fileName;
         FileType type = typeOf(name);
-        if (content.length > maxFileBytes) {
-            throw new InputException(Kind.TOO_LARGE, "\"" + name + "\" is " + content.length
-                    + " bytes; the limit is " + maxFileBytes + " bytes (summarizer.max-file-size).");
-        }
+        checkFileSize(name, content.length);
         String text = switch (type) {
-            case TEXT -> utf8(name, content);
+            case TEXT -> utf8("\"" + name + "\"", content);
             case PDF -> pdf(name, content);
             case DOCX -> docx(name, content);
         };
@@ -94,7 +122,8 @@ public class TextExtractor {
         return stripped;
     }
 
-    private static String utf8(String name, byte[] content) {
+    /** @param what how messages name the input, e.g. {@code "notes.txt"} in quotes */
+    private static String utf8(String what, byte[] content) {
         try {
             String text = StandardCharsets.UTF_8.newDecoder()
                     .onMalformedInput(CodingErrorAction.REPORT)
@@ -103,7 +132,7 @@ public class TextExtractor {
                     .toString();
             return stripBom(text);
         } catch (CharacterCodingException e) {
-            throw new InputException(Kind.UNREADABLE, "\"" + name + "\" is not UTF-8 text.", e);
+            throw new InputException(Kind.UNREADABLE, what + " is not UTF-8 text.", e);
         }
     }
 

@@ -45,7 +45,8 @@ loop/       SummarizationService: the attempt loop, picks the best attempt,
             records tokens and timing
 extract/    TextExtractor: plain / txt / md / pdf / docx, plus the size limit
 api/        SummarizeController (REST), error handler
-cli/        CLI mode (Spring runs without the web server)
+cli/        Cli (picks the mode), CliArguments (parsing, usage), SummarizeCommand
+            (Spring runs without the web server)
 config/     SummarizerProperties (model, effort, maxAttempts, maxInputChars,
             pricing, presets)
 ```
@@ -149,8 +150,10 @@ java -jar summarizer.jar summarize [FILE | -] --preset five-short
 java -jar summarizer.jar serve          # starts REST on :8080
 ```
 
-- Without `--json`: the summary, then a status line such as
-  `✓ compliant · 2 attempts · 1,234 tokens · $0.0004 · 3.1s`.
+- Without FILE, or with `-`, the text comes from standard input (UTF-8).
+- Without `--json`: the summary on stdout; on stderr a status line such as
+  `✓ compliant · 2 attempts · 1,234 tokens · $0.0004 · 3.1s`, then any problems and the
+  interruption note. With `--json`: the full result (as in §8) on stdout.
 - Exit codes: 0 = compliant, 2 = best attempt not compliant (including a run cut short by
   an API failure after attempt 1; the note is printed), 1 = bad input, 3 = API error on the
   first attempt.
@@ -186,7 +189,7 @@ java -jar summarizer.jar serve          # starts REST on :8080
 - [x] 3. `ClaudeClient` interface, prompt builder, attempt loop, and tests with the fake client
 - [x] 4. Real `AnthropicClaudeClient`, plus token, cost and timing tracking
 - [x] 5. Text extractors (txt, md, pdf, docx) and the size limit
-- [ ] 6. CLI mode
+- [x] 6. CLI mode
 - [ ] 7. REST endpoints and their errors
 - [ ] 8. Dockerfile and README
 
@@ -218,6 +221,14 @@ Choices made while building, all covered by tests:
 | 20 | Text files must be UTF-8 (a byte-order mark is removed); other encodings are 422 | 5 |
 | 21 | A PDF with no text layer (a scan) or a password is 422 with its own message; no OCR | 5 |
 | 22 | Markdown is sent as written; Claude reads the syntax fine | 5 |
+| 23 | The summary (or the JSON) goes to stdout; the status line, problems, notes, errors and logs go to stderr, so `> summary.txt` captures only the summary | 6 |
+| 24 | Standard input is read as UTF-8 under the same limits as a file; it is cut off one byte past `max-file-size` instead of being buffered whole | 6 |
+| 25 | The command line is parsed before Spring starts, so a bad option fails at once; summarize options are not passed to Spring as properties | 6 |
+| 26 | The pattern is resolved before the input is read, so a preset typo does not wait for a large file | 6 |
+| 27 | A file's size is checked before it is read into memory | 6 |
+| 28 | In CLI mode logs are bare messages on stderr: this app's progress lines and warnings only. `serve` keeps Spring Boot's standard logging | 6 |
+| 29 | An option given twice is an error rather than "last one wins" | 6 |
+| 30 | JSON writes decimals plainly (`spring.jackson.write.write-bigdecimal-as-plain`), never `1E-6` | 6 |
 
 ## 12. Getting API access
 

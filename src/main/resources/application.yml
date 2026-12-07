@@ -3,6 +3,10 @@ spring:
     name: summarizer
   main:
     banner-mode: off
+  jackson:
+    write:
+      # Costs such as 0.0000001 print as plain numbers, not 1E-7.
+      write-bigdecimal-as-plain: true
 
 summarizer:
   model: claude-haiku-5-5
