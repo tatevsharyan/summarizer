@@ -197,7 +197,7 @@ java -jar summarizer.jar serve          # starts REST on :8080
 - [x] 5. Text extractors (txt, md, pdf, docx) and the size limit
 - [x] 6. CLI mode
 - [x] 7. REST endpoints and their errors
-- [ ] 8. Dockerfile and README
+- [x] 8. Dockerfile and README
 
 ## 11. Decisions
 
@@ -242,6 +242,9 @@ Choices made while building, all covered by tests:
 | 35 | The file endpoint takes `rules` as a JSON string form field, with `maxAttempts` and `model` as plain fields | 7 |
 | 36 | `GET /api/presets` lists only the limits each preset sets, plus the descriptions Claude sees | 7 |
 | 37 | A request may ask for at most `max-attempts-limit` (10) attempts, since each is paid: above it is 400 / exit 1, checked in the loop so the CLI and both endpoints share it. A default above the limit stops startup | 7 |
+| 38 | The image builds the jar inside Docker (no local JDK needed) without running the tests, then runs it on a JRE as a non-root user | 8 |
+| 39 | The container listens on all interfaces (`SERVER_ADDRESS=0.0.0.0`); the README publishes it as `-p 127.0.0.1:8080:8080` so it stays local | 8 |
+| 40 | In Docker, files come in through a volume at `/data` (the working directory), standard input needs `-i`, and the default command is `serve` | 8 |
 
 ## 12. Getting API access
 
