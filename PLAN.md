@@ -26,7 +26,7 @@ it returns the one with the fewest problems and marks it as not compliant.
 | Max attempts | 5 by default; a request may ask for at most 10 (`max-attempts-limit`). When all fail, return the attempt with the fewest problems and `compliant: false` |
 | Output | Summary, compliance flag, tokens and cost per attempt and in total, time per attempt and in total |
 | REST access | No login, for local use only. Credentials stay on the server |
-| Credentials | `ant auth login` locally (picked up by the SDK), or `ANTHROPIC_API_KEY` (required in Docker) |
+| Credentials | `ant auth login` locally (picked up by the SDK), or `ANTHROPIC_API_KEY` (required in Docker); a bearer token goes in `ANTHROPIC_AUTH_TOKEN` |
 | Tests | JUnit 5 with a fake Claude (no API calls in tests), a Dockerfile, a README with examples |
 | Package | `com.example.summarizer` |
 
@@ -245,6 +245,7 @@ Choices made while building, all covered by tests:
 | 38 | The image builds the jar inside Docker (no local JDK needed) without running the tests, then runs it on a JRE as a non-root user | 8 |
 | 39 | The container listens on all interfaces (`SERVER_ADDRESS=0.0.0.0`); the README publishes it as `-p 127.0.0.1:8080:8080` so it stays local | 8 |
 | 40 | In Docker, files come in through a volume at `/data` (the working directory), standard input needs `-i`, and the default command is `serve` | 8 |
+| 41 | A 401 names its likely cause: a rejected key in `ANTHROPIC_API_KEY`, a rejected token in `ANTHROPIC_AUTH_TOKEN` (each hinting at the other variable), both set, or neither set and no valid sign-in. The key itself is never printed | after 8 |
 
 ## 12. Getting API access
 

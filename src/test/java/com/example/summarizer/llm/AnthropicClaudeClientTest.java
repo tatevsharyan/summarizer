@@ -8,7 +8,9 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,7 +55,19 @@ class AnthropicClaudeClientTest {
                 .baseUrl(baseUrl)
                 .apiKey("test-key")
                 .maxRetries(0)
-                .build());
+                .build(), NO_VARIABLES);
+    }
+
+    private static final Function<String, String> NO_VARIABLES = name -> null;
+
+    /** The same local server, with these environment variables set. */
+    private AnthropicClaudeClient clientWith(Map<String, String> environment) {
+        String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+        return new AnthropicClaudeClient(() -> AnthropicOkHttpClient.builder()
+                .baseUrl(baseUrl)
+                .apiKey("test-key")
+                .maxRetries(0)
+                .build(), environment::get);
     }
 
     @AfterEach
@@ -141,13 +155,54 @@ class AnthropicClaudeClientTest {
     }
 
     @Test
-    void badCredentials() {
+    void unauthorizedWithNoVariableSetPointsAtSigningIn() {
         respond(401, errorBody("authentication_error", "invalid x-api-key"));
 
         assertThatThrownBy(() -> client.send(request()))
                 .isInstanceOf(ClaudeException.class)
-                .hasMessageContaining("rejected the credentials (401)")
-                .hasMessageContaining("ant auth login");
+                .hasMessage("Anthropic rejected the request as unauthenticated (401): neither ANTHROPIC_API_KEY"
+                        + " nor ANTHROPIC_AUTH_TOKEN is set, and there is no valid `ant auth login` sign-in."
+                        + " Run `ant auth login` (again, if it expired), or set ANTHROPIC_API_KEY.");
+    }
+
+    @Test
+    void unauthorizedWithAnApiKeySetBlamesThatKey() {
+        respond(401, errorBody("authentication_error", "invalid x-api-key"));
+
+        assertThatThrownBy(() -> clientWith(Map.of("ANTHROPIC_API_KEY", "sk-ant-wrong")).send(request()))
+                .isInstanceOf(ClaudeException.class)
+                .hasMessageStartingWith("Anthropic rejected the key in ANTHROPIC_API_KEY (401).")
+                .hasMessageContaining("belongs in ANTHROPIC_AUTH_TOKEN instead")
+                .hasMessageNotContaining("sk-ant-wrong");
+    }
+
+    @Test
+    void unauthorizedWithATokenSetBlamesThatToken() {
+        respond(401, errorBody("authentication_error", "invalid bearer token"));
+
+        assertThatThrownBy(() -> clientWith(Map.of("ANTHROPIC_AUTH_TOKEN", "t")).send(request()))
+                .isInstanceOf(ClaudeException.class)
+                .hasMessageStartingWith("Anthropic rejected the token in ANTHROPIC_AUTH_TOKEN (401).")
+                .hasMessageContaining("belongs in ANTHROPIC_API_KEY instead");
+    }
+
+    @Test
+    void unauthorizedWithBothSetNamesBoth() {
+        respond(401, errorBody("authentication_error", "invalid"));
+
+        assertThatThrownBy(() -> clientWith(Map.of("ANTHROPIC_API_KEY", "k", "ANTHROPIC_AUTH_TOKEN", "t"))
+                .send(request()))
+                .isInstanceOf(ClaudeException.class)
+                .hasMessageStartingWith("Anthropic rejected the credentials in ANTHROPIC_API_KEY and"
+                        + " ANTHROPIC_AUTH_TOKEN (401).");
+    }
+
+    @Test
+    void aBlankVariableCountsAsNotSet() {
+        respond(401, errorBody("authentication_error", "invalid"));
+
+        assertThatThrownBy(() -> clientWith(Map.of("ANTHROPIC_API_KEY", " ")).send(request()))
+                .hasMessageStartingWith("Anthropic rejected the request as unauthenticated (401)");
     }
 
     @Test
@@ -191,7 +246,7 @@ class AnthropicClaudeClientTest {
     void missingCredentialsAreReportedOnFirstUseNotAtStartup() {
         AnthropicClaudeClient noCredentials = new AnthropicClaudeClient(() -> {
             throw new IllegalStateException("apiKey or authToken required");
-        });
+        }, NO_VARIABLES);
 
         assertThatThrownBy(() -> noCredentials.send(request()))
                 .isInstanceOf(ClaudeException.class)

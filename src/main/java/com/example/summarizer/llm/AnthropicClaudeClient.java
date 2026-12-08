@@ -1,5 +1,6 @@
 package com.example.summarizer.llm;
 
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -41,20 +42,30 @@ public class AnthropicClaudeClient implements ClaudeClient {
     static final long MAX_TOKENS = 16_000L;
 
     static final String NO_CREDENTIALS =
-            "No Anthropic credentials found. Run `ant auth login`, or set ANTHROPIC_API_KEY.";
+            "No Anthropic credentials found. Run `ant auth login`, or set ANTHROPIC_API_KEY"
+                    + " (or ANTHROPIC_AUTH_TOKEN for a token sent as \"Authorization: Bearer\").";
+
+    /** The environment variables the SDK reads credentials from, as {@code x-api-key} and as a bearer token. */
+    static final String API_KEY_VARIABLE = "ANTHROPIC_API_KEY";
+    static final String AUTH_TOKEN_VARIABLE = "ANTHROPIC_AUTH_TOKEN";
 
     private final Supplier<AnthropicClient> clientFactory;
+    private final Function<String, String> environment;
     private volatile AnthropicClient client;
 
-    /** Production: credentials from {@code ant auth login} or {@code ANTHROPIC_API_KEY}. */
+    /**
+     * Production: credentials from {@code ant auth login}, {@code ANTHROPIC_API_KEY} or
+     * {@code ANTHROPIC_AUTH_TOKEN}.
+     */
     @Autowired
     public AnthropicClaudeClient() {
-        this(AnthropicOkHttpClient::fromEnv);
+        this(AnthropicOkHttpClient::fromEnv, System::getenv);
     }
 
-    /** Tests: a client pointed at a local server. */
-    AnthropicClaudeClient(Supplier<AnthropicClient> clientFactory) {
+    /** Tests: a client pointed at a local server, and the environment to explain a 401 with. */
+    AnthropicClaudeClient(Supplier<AnthropicClient> clientFactory, Function<String, String> environment) {
         this.clientFactory = clientFactory;
+        this.environment = environment;
     }
 
     @Override
@@ -63,7 +74,7 @@ public class AnthropicClaudeClient implements ClaudeClient {
         try {
             message = client().messages().create(toParams(request));
         } catch (UnauthorizedException e) {
-            throw new ClaudeException("Anthropic rejected the credentials (401). " + NO_CREDENTIALS, e);
+            throw new ClaudeException(unauthorizedMessage(), e);
         } catch (PermissionDeniedException e) {
             throw new ClaudeException("These credentials may not use " + request.model() + " (403).", e);
         } catch (NotFoundException e) {
@@ -83,6 +94,37 @@ public class AnthropicClaudeClient implements ClaudeClient {
             throw new ClaudeException("Could not reach the Anthropic API: " + e.getMessage(), e);
         }
         return toReply(message);
+    }
+
+    /**
+     * A 401 means different things depending on where the credentials came from: a key that is
+     * set but wrong (or in the wrong variable), or no key at all and no valid sign-in.
+     */
+    String unauthorizedMessage() {
+        boolean apiKey = isSet(API_KEY_VARIABLE);
+        boolean authToken = isSet(AUTH_TOKEN_VARIABLE);
+        if (apiKey && !authToken) {
+            return "Anthropic rejected the key in " + API_KEY_VARIABLE + " (401). It may be mistyped or revoked."
+                    + " A token meant for the \"Authorization: Bearer\" header belongs in "
+                    + AUTH_TOKEN_VARIABLE + " instead.";
+        }
+        if (authToken && !apiKey) {
+            return "Anthropic rejected the token in " + AUTH_TOKEN_VARIABLE + " (401). It may be mistyped,"
+                    + " expired or revoked. A key meant for the \"x-api-key\" header belongs in "
+                    + API_KEY_VARIABLE + " instead.";
+        }
+        if (apiKey) {
+            return "Anthropic rejected the credentials in " + API_KEY_VARIABLE + " and " + AUTH_TOKEN_VARIABLE
+                    + " (401). Keep only the valid one, and check that it is not revoked.";
+        }
+        return "Anthropic rejected the request as unauthenticated (401): neither " + API_KEY_VARIABLE + " nor "
+                + AUTH_TOKEN_VARIABLE + " is set, and there is no valid `ant auth login` sign-in."
+                + " Run `ant auth login` (again, if it expired), or set " + API_KEY_VARIABLE + ".";
+    }
+
+    private boolean isSet(String variable) {
+        String value = environment.apply(variable);
+        return value != null && !value.isBlank();
     }
 
     private AnthropicClient client() {

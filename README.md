@@ -7,11 +7,21 @@ wrong, in the same conversation, and asks again. It stops when a summary passes,
 
 It runs as a command-line tool or as a local REST service, from one jar.
 
+A real run on the ~300-word description of the public Olist Brazilian e-commerce dataset,
+asking for 2 sentences and at most 15 words in total:
+
 ```
-$ java -jar summarizer.jar summarize report.pdf --preset five-short
-The report reviews third-quarter sales across all regions. Revenue grew eight percent over the previous quarter. Europe led growth with new retail partnerships. Asian sales stayed flat because of supply delays. The team expects stronger results next quarter.
-✓ compliant · 2 attempts · 9,812 tokens · $0.0013 · 4.2s
+$ cat olist.txt | java -jar summarizer.jar summarize --sentences 2 --max-words 15
+Attempt 1/5: rejected, 1 problem(s) (784 in / 816 out tokens)
+Attempt 2/5: rejected, 1 problem(s) (883 in / 54 out tokens)
+Attempt 3/5: rejected, 1 problem(s) (993 in / 48 out tokens)
+Attempt 4/5: accepted (1097 in / 257 out tokens)
+Olist released anonymised data on 100k Brazilian orders from 2016 to 2018. It covers reviews.
+✓ compliant · 4 attempts · 4,932 tokens · $0.0010 · 7.9s
 ```
+
+Claude missed the tight word budget three times; each time it was told exactly what was wrong
+and rewrote the summary until it fit. The whole job cost a tenth of a cent on Claude Haiku 5.5.
 
 ## Contents
 
@@ -33,10 +43,17 @@ The report reviews third-quarter sales across all regions. Revenue grew eight pe
   - Locally, install Anthropic's `ant` CLI and run `ant auth login`. The Java SDK picks up
     that sign-in; there is no key to copy.
   - Or set `ANTHROPIC_API_KEY` to a key from the Console (**Settings → API Keys**). Docker
-    needs this. Never commit the key.
+    needs this. A token used with an `Authorization: Bearer` header goes in
+    `ANTHROPIC_AUTH_TOKEN` instead. Never commit either.
 
-The app starts without credentials; the first request to Claude fails with a clear message
-if they are missing.
+To set a key without leaving it in your shell history:
+
+```sh
+read -s ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY    # paste, then Enter
+```
+
+The app starts without credentials. The first request to Claude fails with a message that
+says what is wrong: which variable holds a rejected key, or that none is set.
 
 ## Build
 
@@ -96,8 +113,9 @@ read from standard input as UTF-8.
 
 Options can be written `--max-words 40` or `--max-words=40`.
 
-The **summary goes to standard output**. The status line, the problems of a non-compliant
-summary and any error go to standard error, so `> summary.txt` captures only the summary.
+The **summary goes to standard output**. Everything else goes to standard error: one progress
+line per attempt, the status line, the problems of a non-compliant summary and any error. So
+`> summary.txt` captures only the summary, and `2>/dev/null` hides the rest.
 
 ```sh
 # A PDF, with a preset
@@ -236,7 +254,8 @@ docker run --rm -e ANTHROPIC_API_KEY -v "$PWD:/data:ro" summarizer summarize rep
 docker run --rm -i -e ANTHROPIC_API_KEY summarizer summarize --preset tweet < notes.txt
 ```
 
-`-e ANTHROPIC_API_KEY` passes the key from your shell without writing it on the command line.
+`-e ANTHROPIC_API_KEY` passes the key from your shell without writing it on the command line
+(use `-e ANTHROPIC_AUTH_TOKEN` for a bearer token).
 The `ant auth login` sign-in is not available inside the container. The image runs as a
 non-root user, and the tests are not run during the image build (run `mvn test`).
 
@@ -275,7 +294,9 @@ to a model with other rates.
    with the fewest problems; a tie goes to the later one.
 
 Network errors and rate limits are retried by the Anthropic SDK and do not use up an attempt.
-Each attempt resends the whole conversation, so its tokens and cost are counted separately.
+Each attempt resends the whole conversation, so input tokens grow a little with every retry.
+Output tokens include Claude's internal reasoning, which is why a first attempt can use far
+more output tokens than the summary's length suggests (816 in the example above).
 
 ## Development
 
