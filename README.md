@@ -58,7 +58,7 @@ says what is wrong: which variable holds a rejected key, or that none is set.
 ## Build
 
 ```sh
-mvn package          # runs the tests, then builds target/summarizer-0.1.0-SNAPSHOT.jar
+mvn package          # runs the tests, then builds target/summarizer-0.1.0.jar
 ```
 
 The tests use a fake Claude and never call the API.
@@ -304,5 +304,5 @@ more output tokens than the summary's length suggests (816 in the example above)
 mvn test
 ```
 
-`PLAN.md` has the design, the code layout and a numbered list of the decisions made while
+`CHANGELOG.md` lists the releases. `PLAN.md` has the design, the code layout and a numbered list of the decisions made while
 building, each covered by tests.

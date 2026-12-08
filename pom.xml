@@ -13,7 +13,7 @@
 
     <groupId>com.example</groupId>
     <artifactId>summarizer</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.0</version>
     <name>summarizer</name>
     <description>Summarizes text with Claude and checks the summary against a pattern</description>
 
